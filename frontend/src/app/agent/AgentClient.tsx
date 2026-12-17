@@ -1,6 +1,7 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { DemoSessionBar } from "@/components/DemoSessionBar";
 
 type Escalation = {
   id: string;
@@ -23,14 +24,25 @@ type Approval = {
 // MVP: a fixed demo agent id until real session auth (plan Section 16).
 const AGENT_USER_ID = process.env.NEXT_PUBLIC_AGENT_USER_ID || "demo-agent-1";
 const DATA_HEADERS = { "Content-Type": "application/json", "X-User-Id": AGENT_USER_ID };
+const SESSION_KEY = "support-worker-demo-session";
 
 export default function AgentClient() {
   const [escalations, setEscalations] = useState<Escalation[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [signedIn, setSignedIn] = useState(true);
+
+  useEffect(() => {
+    setSignedIn(window.localStorage.getItem(SESSION_KEY) !== "signed-out");
+  }, []);
 
   const load = useCallback(async () => {
+    if (window.localStorage.getItem(SESSION_KEY) === "signed-out") {
+      setSignedIn(false);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -84,15 +96,17 @@ export default function AgentClient() {
 
   return (
     <main className="app">
+      <DemoSessionBar role="agent" />
       <h1>Agent Queue</h1>
       <p className="subtitle">
         Escalations handed to a human, and sensitive actions awaiting approval.
       </p>
 
       {error && <p style={{ color: "#b91c1c" }}>{error}</p>}
-
-      {loading ? (
-        <p style={{ color: "#888" }}>Loading…</p>
+      {!signedIn ? (
+        <div className="card"><p className="card-body">You are signed out of the demo session. Click <strong>Sign in as demo user</strong> to view the agent queue.</p></div>
+      ) : loading ? (
+        <p style={{ color: "#888" }}>Loading...</p>
       ) : (
         <>
           <section>
@@ -107,22 +121,12 @@ export default function AgentClient() {
                   </div>
                   <div className="card-body">
                     {a.payload.message
-                      ? `Customer request: ${a.payload.message}`
+                      ? `Customer request: ${String(a.payload.message)}`
                       : "A sensitive action has been proposed."}
                   </div>
                   <div className="card-actions">
-                    <button
-                      onClick={() => decide(a.id, "approved")}
-                      className="btn-approve"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      onClick={() => decide(a.id, "denied")}
-                      className="btn-deny"
-                    >
-                      Deny
-                    </button>
+                    <button onClick={() => decide(a.id, "approved")} className="btn-approve">Approve</button>
+                    <button onClick={() => decide(a.id, "denied")} className="btn-deny">Deny</button>
                   </div>
                 </div>
               ))
@@ -138,9 +142,7 @@ export default function AgentClient() {
                 <div key={e.id} className="card">
                   <div className="card-head">
                     <span className="badge escalated">{e.reason}</span>
-                    <button onClick={() => resolve(e.id)} className="btn-resolve">
-                      Mark resolved
-                    </button>
+                    <button onClick={() => resolve(e.id)} className="btn-resolve">Mark resolved</button>
                   </div>
                   <div className="card-body">{e.context}</div>
                 </div>

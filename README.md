@@ -11,6 +11,8 @@ Built as an end-to-end **Spec-Driven Development** project: constitution → spe
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![CI](https://github.com/Sohail-AI-Architect/ai-customer-support-worker/actions/workflows/ci.yml/badge.svg)
+![License](https://img.shields.io/badge/License-MIT-green.svg)
 
 ## Overview
 
@@ -26,6 +28,12 @@ This project explores that boundary in a small but realistic system:
 - Every request carries a trace ID, and Worker decisions are persisted for audit.
 
 The result is a working reference implementation of a bounded support agent: useful automation where it is safe, explicit hand-off everywhere else.
+
+## Screenshots
+
+| Customer Chat | Agent Queue |
+|---|---|
+| ![Customer chat demo](docs/screenshots/chat.png) | ![Agent queue demo](docs/screenshots/agent.png) |
 
 ## Live demo
 
@@ -49,6 +57,10 @@ No setup is required to try the hosted demo. The local routes are listed in [Qui
 | Escalation | Persists an open escalation with the customer's message and a reason for the human agent queue. |
 | Approval gating | Detects sensitive actions (for example, cancel a subscription) and creates a `pending` approval instead of executing anything. |
 | Audit and tracing | Persists conversations, messages, Worker action logs, escalations, and approvals. Every response includes `X-Trace-Id`. |
+
+### Demo session (intentional)
+
+The live demo uses fixed demo identities (`demo-customer-1` / `demo-agent-1`) via request headers to keep the bounded-agent demo frictionless. The UI includes a **Demo Session** bar with **Sign in as demo user** and **Sign out / Reset demo session** to clear local demo state cleanly (no production auth rewrite).
 
 ### Active intents
 
@@ -152,6 +164,12 @@ docs/                      Architecture, API, runbook, security review
 specs/                     Feature spec, plan, tasks, data model, contracts, quickstart
 history/                   ADRs and prompt history records
 ```
+
+## Verified checks / CI
+
+- **Frontend (CI):** `npm ci`, `npm run lint`, `npm run typecheck`, `npm run build`
+- **Backend (CI smoke):** `python -m compileall src`
+- **Live demo verified:** chat + agent queue endpoints working on Vercel/Neon deployment.
 
 ## Quickstart
 

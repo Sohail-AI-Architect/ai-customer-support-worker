@@ -180,3 +180,20 @@ h1 {
 .btn-deny:hover {
   background: #dc2626;
 }
+
+/* Demo session bar */
+.demo-bar { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 12px; margin-bottom:16px; background:#fff; border:1px solid #e2e4ea; border-radius:10px; flex-wrap:wrap; }
+.demo-bar-left { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.demo-bar-right { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.demo-pill { font-size:12px; padding:4px 8px; border-radius:999px; background:#eef1f6; color:#333; }
+.demo-role { font-size:13px; font-weight:600; color:#1a1a2e; }
+.demo-id { font-size:12px; color:#666; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.demo-link { font-size:13px; color:#2563eb; text-decoration:none; padding:6px 8px; border-radius:6px; }
+.demo-link.active { background:#eff6ff; font-weight:600; }
+.demo-btn { font-size:12px; padding:7px 10px; border-radius:8px; border:1px solid #cbd0da; background:#fff; color:#1a1a2e; cursor:pointer; }
+.demo-btn.primary { background:#2563eb; color:#fff; border-color:#2563eb; }
+.card-actions { display:flex; gap:8px; margin-top:10px; }
+.btn-approve { padding:6px 10px; border:none; border-radius:6px; background:#16a34a; color:#fff; cursor:pointer; }
+.btn-deny { padding:6px 10px; border:none; border-radius:6px; background:#dc2626; color:#fff; cursor:pointer; }
+.btn-resolve { padding:6px 10px; border:1px solid #cbd0da; border-radius:6px; background:#fff; cursor:pointer; }
+.badge.approvals { background:#fef3c7; color:#92400e; }

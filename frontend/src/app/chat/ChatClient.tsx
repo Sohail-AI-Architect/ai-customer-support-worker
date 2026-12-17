@@ -1,6 +1,7 @@
-"use client";
+﻿"use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
+import { DemoSessionBar } from "@/components/DemoSessionBar";
 
 type ChatMessage = {
   role: "user" | "worker";
@@ -11,17 +12,23 @@ type ChatMessage = {
 
 // MVP: a fixed demo customer id until real session auth (plan Section 16).
 const CUSTOMER_ID = process.env.NEXT_PUBLIC_CUSTOMER_ID || "demo-customer-1";
+const SESSION_KEY = "support-worker-demo-session";
 
 export default function ChatClient() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [signedIn, setSignedIn] = useState(true);
+
+  useEffect(() => {
+    setSignedIn(window.localStorage.getItem(SESSION_KEY) !== "signed-out");
+  }, []);
 
   async function send(e: FormEvent) {
     e.preventDefault();
     const text = input.trim();
-    if (!text || loading) return;
+    if (!text || loading || !signedIn) return;
     setInput("");
     setMessages((m) => [...m, { role: "user", content: text }]);
     setLoading(true);
@@ -59,8 +66,13 @@ export default function ChatClient() {
 
   return (
     <main className="app">
+      <DemoSessionBar role="customer" />
       <h1>AI Support Worker</h1>
-      <p className="subtitle">Ask about returns, passwords, orders, or hours.</p>
+      <p className="subtitle">Ask about returns, passwords, orders, or hours. Answers come from approved knowledge only.</p>
+      {!signedIn ? (
+        <div className="card"><p className="card-body">You are signed out of the demo session. Click <strong>Sign in as demo user</strong> to start a fresh demo conversation.</p></div>
+      ) : (
+      <>
       <div className="chatbox">
         {messages.length === 0 && (
           <p style={{ color: "#888", margin: "auto", textAlign: "center" }}>
@@ -81,13 +93,14 @@ export default function ChatClient() {
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Type your question…"
+          placeholder="Type your question..."
           disabled={loading}
         />
         <button type="submit" disabled={loading || !input.trim()}>
-          {loading ? "…" : "Send"}
+          {loading ? "..." : "Send"}
         </button>
       </form>
+      </>) }
     </main>
   );
 }
