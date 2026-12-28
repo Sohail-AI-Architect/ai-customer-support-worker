@@ -1,10 +1,13 @@
-﻿name: CI
+name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   frontend:
@@ -28,8 +31,30 @@ jobs:
       - name: Build
         run: npm run build
 
-  backend-smoke:
+  backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [pytest, golden]
+    # Each suite gets a fresh PostgreSQL instance. Pytest rebuilds its schema.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: support
+          POSTGRES_PASSWORD: ci_ephemeral
+          POSTGRES_DB: support_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U support -d support_ci"
+          --health-interval 3s --health-timeout 3s --health-retries 15
+    env:
+      DATABASE_URL: postgresql+psycopg://support:ci_ephemeral@127.0.0.1:5432/support_ci
+      PYTHONPATH: src
+      ENVIRONMENT: test
     defaults:
       run:
         working-directory: backend
@@ -38,9 +63,31 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install dependencies
+      - name: Install locked backend and test dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install .
-      - name: Compileall smoke check
-        run: python -m compileall src
+          python -m pip install uv
+          uv sync --locked --group dev
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Compile and run all backend tests
+        if: matrix.suite == 'pytest'
+        run: |
+          python -m compileall -q src
+          python -m pytest -q
+      - name: Seed evaluation schema, approved knowledge and demo agent
+        if: matrix.suite == 'golden'
+        run: |
+          python -c 'import models; from db import Base, engine; Base.metadata.create_all(engine)'
+          python -m services.seed_knowledge
+          python -m services.seed_demo
+      - name: Run all golden cases against the local API
+        if: matrix.suite == 'golden'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m uvicorn main:app --host 127.0.0.1 --port 8000 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-delay 1 \
+            --retry-connrefused --max-time 3 http://127.0.0.1:8000/health
+          python ../eval/run_eval.py --require-baseline | tee "$RUNNER_TEMP/golden.log"
+          grep -E '^=== Golden Eval:|^\[(PASS|FAIL)\]' "$RUNNER_TEMP/golden.log" >> "$GITHUB_STEP_SUMMARY"
