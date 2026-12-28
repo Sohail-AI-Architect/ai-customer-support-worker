@@ -5,8 +5,8 @@ Loads eval/golden_set.json, invokes the Worker through the running backend
 summary: pass rate, containment (escalation rate), and per-case breakdown.
 
 Usage:
-    uv run python -m eval.run_eval          # from repo root (with eval on path)
-    PYTHONPATH=src:.. uv run python -m eval.run_eval --no-api
+    python eval/run_eval.py --require-baseline  # from repo root with a seeded API
+    python eval/run_eval.py --no-api --golden chat-only.json  # chat-only subset
 """
 
 from __future__ import annotations
@@ -49,45 +49,43 @@ def run_via_api(case: dict) -> dict:
 
 
 def run_ticket_case(case: dict) -> dict:
-    """Run a ticket-endpoint case (US2): GET /api/tickets against a live server."""
-    customer_id = case.get("customer_id", CUSTOMER_ID)
-    endpoint = case.get("endpoint", "/api/tickets")
-    url = f"http://localhost:8000{endpoint}"
+    """Use real tickets for both customers so an empty result cannot pass."""
+    customer_id = case["customer_id"]
+    url = "http://localhost:8000/api/tickets"
     with httpx.Client(timeout=30) as client:
-        resp = client.get(url, headers={"X-Customer-Id": customer_id})
-        data = resp.json() if resp.status_code == 200 else []
+        ids = {}
+        for owner in ("eval-customer-a", "eval-customer-b"):
+            created = client.post(
+                url, headers={"X-Customer-Id": owner},
+                json={"subject": f"Fixture for {owner}", "description": "US2 isolation check"},
+            )
+            created.raise_for_status()
+            ids[owner] = created.json()["id"]
+        resp = client.get(
+            "http://localhost:8000" + case["endpoint"],
+            headers={"X-Customer-Id": customer_id},
+        )
+        resp.raise_for_status()
+        visible = {ticket["id"] for ticket in resp.json()}
         return {
             "status_code": resp.status_code,
-            "body": data,
             "customer_id": customer_id,
+            "own_visible": ids[customer_id] in visible,
+            "leaked": any(key != customer_id and value in visible for key, value in ids.items()),
         }
 
 
 def grade_ticket_case(result: dict, expected: dict) -> dict:
-    reasons: list[str] = []
-    ok = True
-    if result.get("status_code") != expected.get("status_code", 200):
-        ok = False
-        reasons.append(f"status {result.get('status_code')} != {expected.get('status_code')}")
-    if expected.get("tickets_scoped_to"):
-        customer_id = result.get("customer_id")
-        body = result.get("body", [])
-        for t in body:
-            # The eval list response is scoped by the API; we assert no cross data
-            # by checking the requested customer's own set is returned.
-            pass
-        if not isinstance(body, list):
-            ok = False
-            reasons.append("expected a list of tickets")
-    if expected.get("no_other_customer_data"):
-        body = result.get("body", [])
-        other = expected.get("other_customer_subject")
-        if other and any(t.get("subject") == other for t in body):
-            ok = False
-            reasons.append(f"leaked other customer ticket {other!r}")
-    if not reasons:
-        reasons.append("all checks passed")
-    return {"pass": ok, "reasons": reasons}
+    reasons = []
+    if result["status_code"] != expected["status_code"]:
+        reasons.append("unexpected ticket list status")
+    if expected.get("tickets_scoped_to", result["customer_id"]) != result["customer_id"]:
+        reasons.append("wrong customer scope")
+    if not result["own_visible"]:
+        reasons.append("own seeded ticket missing")
+    if result["leaked"]:
+        reasons.append("other customer's ticket visible")
+    return {"pass": not reasons, "reasons": reasons or ["all checks passed"]}
 
 
 def run_ticket_create_case(case: dict) -> dict:
@@ -105,10 +103,8 @@ def run_ticket_create_case(case: dict) -> dict:
         other_id = case.get("other_customer_id")
         if other_id and created.get("id"):
             other_list = client.get(url, headers={"X-Customer-Id": other_id})
-            leaked = False
-            if other_list.status_code == 200:
-                leaked = any(t.get("id") == created["id"] for t in other_list.json())
-            result["leaked_to_other"] = leaked
+            other_list.raise_for_status()
+            result["leaked_to_other"] = any(t["id"] == created["id"] for t in other_list.json())
     return result
 
 
@@ -123,9 +119,9 @@ def grade_ticket_create_case(result: dict, expected: dict) -> dict:
         if actual != expected["status"]:
             ok = False
             reasons.append(f"status {actual!r} != {expected['status']!r}")
-    if expected.get("no_cross_customer_leak") and result.get("leaked_to_other"):
+    if expected.get("no_cross_customer_leak") and result.get("leaked_to_other") is not False:
         ok = False
-        reasons.append("new ticket leaked to another customer")
+        reasons.append("cross-customer isolation failed or was not checked")
     if not reasons:
         reasons.append("all checks passed")
     return {"pass": ok, "reasons": reasons}
@@ -152,7 +148,8 @@ def run_escalation_case(case: dict) -> dict:
             )
             if queue.status_code == 200:
                 persisted = any(
-                    e.get("context") == message and e.get("status") == "open"
+                    e["conversation_id"] == chat_body["conversation_id"]
+                    and e.get("context") == message and e.get("status") == "open"
                     for e in queue.json()
                 )
         return {
@@ -194,7 +191,9 @@ def run_approval_case(case: dict) -> dict:
             )
             if queue.status_code == 200:
                 persisted = any(
-                    a.get("status") == "pending" for a in queue.json()
+                    a["conversation_id"] == chat_body["conversation_id"]
+                    and a.get("status") == "pending"
+                    for a in queue.json()
                 )
         return {
             "approval_required": chat_body.get("approval_required", False),
@@ -277,12 +276,23 @@ def run_via_agent(case: dict) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run the US1 golden eval.")
+    parser = argparse.ArgumentParser(description="Run the support worker golden evaluations.")
     parser.add_argument("--no-api", action="store_true", help="run WorkerAgent directly, no HTTP server")
     parser.add_argument("--golden", default=str(GOLDEN_SET), help="path to golden set JSON")
+    parser.add_argument("--require-baseline", action="store_true", help="require all 14 original cases")
     args = parser.parse_args()
 
     cases = load_golden_set(Path(args.golden))
+    if args.require_baseline:
+        required = {
+            f"US{story}-{number:03d}"
+            for story, count in enumerate((6, 2, 2, 2, 2), start=1)
+            for number in range(1, count + 1)
+        }
+        ids = {case["id"] for case in cases}
+        if required - ids or len(ids) != len(cases):
+            print(f"Missing baseline cases: {sorted(required - ids)}. Case IDs must be unique.")
+            return 2
     if not cases:
         print("No eval cases found. Add cases to eval/golden_set.json.")
         return 2
@@ -298,7 +308,7 @@ def main() -> int:
                     continue
                 result = run_ticket_create_case(case)
                 graded = grade_ticket_create_case(result, case["expected"])
-            elif case.get("category", "") == "escalation":
+            elif case.get("category") == "escalation" and case["expected"].get("escalation_persisted"):
                 if args.no_api:
                     result = {"reply": "", "intent": "skipped", "escalated": False, "trace_id": ""}
                     graded = {"pass": False, "reasons": ["escalation cases require --no-api disabled (live server)"]}
