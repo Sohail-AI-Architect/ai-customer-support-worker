@@ -1,4 +1,4 @@
-﻿# AI Customer Support Worker — Human-in-the-Loop Demo
+# AI Customer Support Worker — Human-in-the-Loop Demo
 
 [![CI](https://github.com/Sohail-AI-Architect/ai-customer-support-worker/actions/workflows/ci.yml/badge.svg)](https://github.com/Sohail-AI-Architect/ai-customer-support-worker/actions/workflows/ci.yml)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://ai-fde-lab.vercel.app)
@@ -9,6 +9,12 @@
 A human-in-the-loop **AI Customer Support Worker** demo: bounded AI automation for support replies, with approvals, escalations, and an agent queue for safe handling.
 
 **Live demo:** https://ai-fde-lab.vercel.app
+
+## Try the demo
+
+Compare a routine query with one that needs escalation. Follow how the workflow records the reason for the decision.
+
+[Open the demo](https://ai-fde-lab.vercel.app) · [Inspect CI runs](https://github.com/Sohail-AI-Architect/ai-customer-support-worker/actions)
 
 ## What It Solves
 
@@ -51,6 +57,24 @@ flowchart LR
 - **Backend:** FastAPI (Python)
 - **Data:** PostgreSQL / migrations
 - **Tooling:** Docker Compose, Playwright/evals (repo includes supporting assets)
+
+<details>
+<summary>Blank configuration checklist</summary>
+
+Copy only the settings you need into local environment files. Keep credentials outside Git.
+
+| Template | Variable | Local value |
+| --- | --- | --- |
+| [.env.example](.env.example) | `APP_NAME` | |
+| [.env.example](.env.example) | `ENVIRONMENT` | |
+| [.env.example](.env.example) | `DATABASE_URL` | |
+| [.env.example](.env.example) | `SESSION_SECRET` | |
+| [.env.example](.env.example) | `LLM_API_KEY` | |
+| [.env.example](.env.example) | `LLM_MODEL` | |
+| [.env.example](.env.example) | `LLM_TEMPERATURE` | |
+| [.env.example](.env.example) | `KNOWLEDGE_SEED_PATH` | |
+
+</details>
 
 ## Quick Start
 
